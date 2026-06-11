@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Superhero Classifier</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      background: #0d0d0d;
+      font-family: 'Segoe UI', sans-serif;
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 40px 20px;
+    }
+
+    /* ── Background gradient orbs ── */
+    body::before {
+      content: '';
+      position: fixed;
+      top: -200px; left: -200px;
+      width: 600px; height: 600px;
+      background: radial-gradient(circle, rgba(0,107,255,0.18) 0%, transparent 70%);
+      pointer-events: none;
+    }
+    body::after {
+      content: '';
+      position: fixed;
+      bottom: -200px; right: -200px;
+      width: 600px; height: 600px;
+      background: radial-gradient(circle, rgba(200,30,30,0.18) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    /* ── Header ── */
+    header {
+      text-align: center;
+      margin-bottom: 40px;
+      z-index: 1;
+    }
+    header .vs-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 2.8rem;
+      font-weight: 900;
+      letter-spacing: -1px;
+    }
+    header .vs-badge .cap  { color: #4a90e2; text-shadow: 0 0 20px rgba(74,144,226,0.6); }
+    header .vs-badge .iron { color: #e23a3a; text-shadow: 0 0 20px rgba(226,58,58,0.6); }
+    header .vs-badge .vs   { color: #aaa; font-size: 1.2rem; font-weight: 700; }
+    header p {
+      margin-top: 8px;
+      color: #888;
+      font-size: 0.95rem;
+    }
+
+    /* ── Card ── */
+    .card {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 20px;
+      padding: 36px;
+      width: 100%;
+      max-width: 520px;
+      backdrop-filter: blur(12px);
+      z-index: 1;
+    }
+
+    /* ── Drop zone ── */
+    #drop-zone {
+      border: 2px dashed rgba(255,255,255,0.2);
+      border-radius: 14px;
+      padding: 50px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.25s;
+      position: relative;
+    }
+    #drop-zone:hover, #drop-zone.dragover {
+      border-color: #4a90e2;
+      background: rgba(74,144,226,0.07);
+    }
+    #drop-zone input[type="file"] {
+      position: absolute; inset: 0; opacity: 0; cursor: pointer;
+    }
+    #drop-zone .icon { font-size: 3rem; margin-bottom: 10px; }
+    #drop-zone p { color: #aaa; font-size: 0.9rem; line-height: 1.6; }
+    #drop-zone span { color: #4a90e2; font-weight: 600; }
+
+    /* ── Preview ── */
+    #preview-wrap {
+      display: none;
+      margin-top: 20px;
+      border-radius: 12px;
+      overflow: hidden;
+      position: relative;
+    }
+    #preview-img {
+      width: 100%;
+      max-height: 280px;
+      object-fit: cover;
+      display: block;
+      border-radius: 12px;
+    }
+    #change-btn {
+      position: absolute;
+      top: 10px; right: 10px;
+      background: rgba(0,0,0,0.6);
+      border: 1px solid rgba(255,255,255,0.2);
+      color: #fff;
+      padding: 6px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.8rem;
+      backdrop-filter: blur(6px);
+      transition: background 0.2s;
+    }
+    #change-btn:hover { background: rgba(0,0,0,0.8); }
+
+    /* ── Submit button ── */
+    #submit-btn {
+      display: none;
+      width: 100%;
+      margin-top: 18px;
+      padding: 14px;
+      background: linear-gradient(135deg, #4a90e2, #2563eb);
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+    #submit-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(74,144,226,0.4); }
+    #submit-btn:active { transform: translateY(0); }
+    #submit-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+    /* ── Loader ── */
+    #loader {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      margin-top: 28px;
+      gap: 14px;
+    }
+    .spinner {
+      width: 44px; height: 44px;
+      border: 4px solid rgba(255,255,255,0.1);
+      border-top-color: #4a90e2;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loader p { color: #888; font-size: 0.9rem; }
+
+    /* ── Result ── */
+    #result {
+      display: none;
+      margin-top: 24px;
+      padding: 24px;
+      border-radius: 14px;
+      text-align: center;
+    }
+    #result.cap-win  { background: rgba(74,144,226,0.12); border: 1px solid rgba(74,144,226,0.3); }
+    #result.iron-win { background: rgba(226,58,58,0.12);  border: 1px solid rgba(226,58,58,0.3); }
+    #result.error    { background: rgba(255,100,0,0.1);   border: 1px solid rgba(255,100,0,0.3); }
+
+    #result .result-emoji { font-size: 3.5rem; margin-bottom: 8px; }
+    #result .result-label {
+      font-size: 1.8rem;
+      font-weight: 800;
+      margin-bottom: 4px;
+    }
+    #result.cap-win  .result-label { color: #4a90e2; }
+    #result.iron-win .result-label { color: #e23a3a; }
+    #result .confidence-text { color: #aaa; font-size: 0.9rem; margin-bottom: 20px; }
+
+    /* ── Probability bars ── */
+    .prob-bars { text-align: left; }
+    .prob-row { margin-bottom: 12px; }
+    .prob-row label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      color: #bbb;
+      margin-bottom: 5px;
+    }
+    .bar-bg {
+      height: 10px;
+      background: rgba(255,255,255,0.1);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      transition: width 0.8s cubic-bezier(0.23,1,0.32,1);
+    }
+    .bar-cap  { background: linear-gradient(90deg, #2563eb, #4a90e2); }
+    .bar-iron { background: linear-gradient(90deg, #b91c1c, #e23a3a); }
+
+    /* ── Try again ── */
+    #try-again {
+      display: none;
+      width: 100%;
+      margin-top: 18px;
+      padding: 12px;
+      background: rgba(255,255,255,0.06);
+      color: #ccc;
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 10px;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    #try-again:hover { background: rgba(255,255,255,0.1); }
+
+    footer {
+      margin-top: 36px;
+      color: #444;
+      font-size: 0.78rem;
+      z-index: 1;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="vs-badge">
+      <span class="cap">🛡️ Cap</span>
+      <span class="vs">VS</span>
+      <span class="iron">Iron Man 🦾</span>
+    </div>
+    <p>Upload an image and the AI will identify the superhero</p>
+  </header>
+
+  <div class="card">
+
+    <!-- Drop zone -->
+    <div id="drop-zone">
+      <input type="file" id="file-input" accept="image/*" />
+      <div class="icon">📁</div>
+      <p><span>Click to upload</span> or drag & drop<br>JPG, PNG, WEBP — max 10MB</p>
+    </div>
+
+    <!-- Image preview -->
+    <div id="preview-wrap">
+      <img id="preview-img" src="" alt="Preview" />
+      <button id="change-btn">✕ Change</button>
+    </div>
+
+    <button id="submit-btn">🔍 Identify Superhero</button>
+
+    <!-- Loading -->
+    <div id="loader">
+      <div class="spinner"></div>
+      <p>Analyzing image…</p>
+    </div>
+
+    <!-- Result -->
+    <div id="result">
+      <div class="result-emoji" id="res-emoji"></div>
+      <div class="result-label" id="res-label"></div>
+      <div class="confidence-text" id="res-confidence"></div>
+      <div class="prob-bars">
+        <div class="prob-row">
+          <label><span>🛡️ Captain America</span><span id="cap-pct">0%</span></label>
+          <div class="bar-bg"><div class="bar-fill bar-cap" id="cap-bar" style="width:0%"></div></div>
+        </div>
+        <div class="prob-row">
+          <label><span>🦾 Iron Man</span><span id="iron-pct">0%</span></label>
+          <div class="bar-bg"><div class="bar-fill bar-iron" id="iron-bar" style="width:0%"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <button id="try-again">↩ Try another image</button>
+
+  </div>
+
+  <footer>Powered by TensorFlow + Flask · Captain America vs Iron Man Classifier</footer>
+
+  <script>
+    const dropZone    = document.getElementById('drop-zone');
+    const fileInput   = document.getElementById('file-input');
+    const previewWrap = document.getElementById('preview-wrap');
+    const previewImg  = document.getElementById('preview-img');
+    const changeBtn   = document.getElementById('change-btn');
+    const submitBtn   = document.getElementById('submit-btn');
+    const loader      = document.getElementById('loader');
+    const result      = document.getElementById('result');
+    const tryAgain    = document.getElementById('try-again');
+
+    let selectedFile = null;
+
+    // Drag & drop events
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      const file = e.dataTransfer.files[0];
+      if (file) handleFile(file);
+    });
+
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files[0]) handleFile(fileInput.files[0]);
+    });
+
+    changeBtn.addEventListener('click', resetToUpload);
+    tryAgain.addEventListener('click', resetToUpload);
+
+    function handleFile(file) {
+      selectedFile = file;
+      const url = URL.createObjectURL(file);
+      previewImg.src = url;
+      dropZone.style.display = 'none';
+      previewWrap.style.display = 'block';
+      submitBtn.style.display = 'block';
+      result.style.display = 'none';
+      tryAgain.style.display = 'none';
+      loader.style.display = 'none';
+    }
+
+    submitBtn.addEventListener('click', async () => {
+      if (!selectedFile) return;
+
+      submitBtn.disabled = true;
+      loader.style.display = 'flex';
+      result.style.display = 'none';
+      tryAgain.style.display = 'none';
+
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+
+      try {
+        const res = await fetch('/predict', { method: 'POST', body: formData });
+        const data = await res.json();
+
+        loader.style.display = 'none';
+
+        if (data.error) {
+          showError(data.error);
+        } else {
+          showResult(data);
+        }
+      } catch (err) {
+        loader.style.display = 'none';
+        showError('Could not connect to the server. Is Flask running?');
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    function showResult(data) {
+      result.className = data.prediction === 'Iron Man' ? 'iron-win' : 'cap-win';
+      document.getElementById('res-emoji').textContent = data.emoji;
+      document.getElementById('res-label').textContent = data.prediction;
+      document.getElementById('res-confidence').textContent =
+        `${data.confidence}% confidence`;
+
+      const capPct  = data.captain_america_prob;
+      const ironPct = data.iron_man_prob;
+
+      document.getElementById('cap-pct').textContent  = capPct + '%';
+      document.getElementById('iron-pct').textContent = ironPct + '%';
+
+      // Animate bars after a tiny delay
+      setTimeout(() => {
+        document.getElementById('cap-bar').style.width  = capPct + '%';
+        document.getElementById('iron-bar').style.width = ironPct + '%';
+      }, 60);
+
+      result.style.display = 'block';
+      submitBtn.style.display = 'none';
+      tryAgain.style.display = 'block';
+    }
+
+    function showError(msg) {
+      result.className = 'error';
+      document.getElementById('res-emoji').textContent = '⚠️';
+      document.getElementById('res-label').textContent = 'Error';
+      document.getElementById('res-confidence').textContent = msg;
+      document.querySelector('.prob-bars').style.display = 'none';
+      result.style.display = 'block';
+      tryAgain.style.display = 'block';
+    }
+
+    function resetToUpload() {
+      selectedFile = null;
+      fileInput.value = '';
+      dropZone.style.display = 'block';
+      previewWrap.style.display = 'none';
+      submitBtn.style.display = 'none';
+      submitBtn.disabled = false;
+      result.style.display = 'none';
+      tryAgain.style.display = 'none';
+      loader.style.display = 'none';
+      document.querySelector('.prob-bars').style.display = 'block';
+      document.getElementById('cap-bar').style.width = '0%';
+      document.getElementById('iron-bar').style.width = '0%';
+    }
+  </script>
+</body>
+</html>
